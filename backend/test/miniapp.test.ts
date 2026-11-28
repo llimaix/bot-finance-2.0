@@ -95,7 +95,6 @@ const base = (): DashboardInput => ({
     dias: 10,
     tarjetas: [],
     recurrentes: [],
-    gastoVariable: 0,
     libreHastaIngreso: 400_000,
     despues: null,
   },

@@ -6,7 +6,6 @@
  */
 import { putItemBySk } from '../dynamo';
 import { daysInMonth, monthPrefixGT } from '../dates';
-import { clavesRecurrentes, esGastoDelDiaADia } from '../gasto-diario';
 import { loadAdvisorData } from '../insights';
 import type { AdvisorData } from '../insights';
 import { proximosIngresos } from './ingresos';
@@ -17,24 +16,13 @@ import { loadIngresos } from './repo';
 import { loadBalancesV2 } from './saldos';
 import { loadCiclos } from './tarjetas';
 
-/** Promedio diario del gasto del día a día del mes, en centavos (modelo v2; criterio en gasto-diario.ts). */
-export function gastoDiarioCentavos(data: Pick<AdvisorData, 'monthTxns' | 'daysElapsed' | 'recurrentes'>): number {
-  const claves = clavesRecurrentes(data.recurrentes);
-  const gastoMes = data.monthTxns.reduce(
-    (a, t) => a + (t.v2?.tipo === 'gasto' && esGastoDelDiaADia(t, claves) ? t.v2.montoCentavos : 0),
-    0,
-  );
-  return data.daysElapsed > 0 ? Math.round(gastoMes / data.daysElapsed) : 0;
-}
-
-export async function loadLibre(today: string, advisor?: AdvisorData): Promise<{ libre: Libre; gastoDiario: number }> {
+export async function loadLibre(today: string, advisor?: AdvisorData): Promise<{ libre: Libre }> {
   const [{ saldos }, { tarjetas }, ingresos, data] = await Promise.all([
     loadBalancesV2(today),
     loadCiclos(today),
     loadIngresos(),
     advisor ? Promise.resolve(advisor) : loadAdvisorData(today, daysInMonth(monthPrefixGT(0))),
   ]);
-  const gastoDiario = gastoDiarioCentavos(data);
   // Préstamos que ya recibieron un pago (capital) este mes: su cuota ya no viene.
   const pagados = new Set(
     data.monthTxns.flatMap((t) => (t.v2?.tipo === 'transferencia' && t.v2.destino ? [t.v2.destino] : [])),
@@ -56,9 +44,8 @@ export async function loadLibre(today: string, advisor?: AdvisorData): Promise<{
     tarjetas,
     proximos: proximosIngresos(ingresos, today),
     recurrentes,
-    gastoDiarioCentavos: gastoDiario,
   });
-  return { libre, gastoDiario };
+  return { libre };
 }
 
 export interface FotoDiaria {

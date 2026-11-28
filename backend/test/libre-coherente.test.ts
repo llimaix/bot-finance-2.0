@@ -10,7 +10,6 @@ import type { Transaction } from '../src/lib/types';
 import { calcularLibre, cuotasPrestamos } from '../src/lib/v2/libre';
 import type { Cuenta } from '../src/lib/v2/model';
 import type { SaldoV2 } from '../src/lib/v2/saldos';
-import { gastoDiarioCentavos } from '../src/lib/v2/snapshot';
 
 const txn = (amount: number, category: string, description = category, type: Transaction['type'] = 'gasto'): Transaction =>
   ({
@@ -46,19 +45,6 @@ describe('gasto del día a día', () => {
     const claves = clavesRecurrentes([{ tipo: 'gasto', categoria: 'hogar', descripcion: 'Internet' }]);
     expect(esGastoDelDiaADia(txn(400, 'hogar', 'internet'), claves)).toBe(false);
     expect(esGastoDelDiaADia(txn(45, 'comida', 'almuerzo'), claves)).toBe(true);
-  });
-
-  it('caso 27-nov: los pagos únicos ya no inflan el promedio diario', () => {
-    const monthTxns = [
-      txn(3_600, 'deuda', 'adelanto'),
-      txn(3_950, 'educacion', 'universidad'),
-      txn(1_600, 'hogar', 'renta'),
-      txn(912, 'hogar', 'gasto de mama'),
-      txn(60, 'comida', 'almuerzo'),
-      txn(80, 'transporte', 'uber'),
-    ];
-    // Solo Q140 del día a día en 28 días = Q5/día (500 centavos).
-    expect(gastoDiarioCentavos({ monthTxns, daysElapsed: 28, recurrentes: [] })).toBe(500);
   });
 
   it('la proyección de fin de mes usa el mismo criterio', () => {
@@ -123,9 +109,8 @@ describe('cuotas de préstamos en el libre', () => {
       tarjetas: [],
       proximos: [{ ingreso: salario, fecha: '2026-12-11' }],
       recurrentes: cuotasPrestamos(saldos, NADA),
-      gastoDiarioCentavos: 10_000,
     });
     expect(l.recurrentes.map((r) => `${r.concepto} ${r.fecha}`)).toEqual(['Cuota Viejo 2026-12-05']);
-    expect(l.libreHastaIngreso).toBe(2_000_000 - 300_000 - 10_000 * 13);
+    expect(l.libreHastaIngreso).toBe(2_000_000 - 300_000);
   });
 });

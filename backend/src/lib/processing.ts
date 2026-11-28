@@ -1102,8 +1102,8 @@ async function handleCommand(chatId: number, today: string, command: Command): P
         await sendMessage(chatId, '"Libre" está disponible en el modelo nuevo de cuentas.');
         return;
       }
-      const { libre, gastoDiario } = await loadLibre(today);
-      await sendMessage(chatId, renderLibre(libre, gastoDiario));
+      const { libre } = await loadLibre(today);
+      await sendMessage(chatId, renderLibre(libre));
       return;
     }
 

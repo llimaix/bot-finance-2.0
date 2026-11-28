@@ -70,7 +70,6 @@ describe('/libre y /saldos con préstamo', () => {
     tarjetas: [],
     proximos: [],
     recurrentes: [],
-    gastoDiarioCentavos: 0,
   };
 
   it('el préstamo no infla el disponible', () => {
@@ -78,7 +77,7 @@ describe('/libre y /saldos con préstamo', () => {
     expect(l.disponible).toBe(500_000);
     expect(l.deuda).toBe(200_000);
     expect(l.prestamos).toBe(10_000_000);
-    expect(renderLibre(l, 0)).toContain('Préstamos: Q100,000.00');
+    expect(renderLibre(l)).toContain('Préstamos: Q100,000.00');
   });
 
   it('/saldos muestra la deuda del préstamo y el neto la incluye', () => {
