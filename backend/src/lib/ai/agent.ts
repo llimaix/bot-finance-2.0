@@ -56,6 +56,7 @@ const WRITE_TOOLS = new Set([
   'recordar_dato',
   'dia_sin_movimientos',
   'marcar_recurrente_pagado',
+  'declarar_recurrente',
   'configurar_perfil',
   'gestionar_entidad',
   'crear_cuenta',
@@ -223,6 +224,7 @@ export interface AgentDeps {
   deleteMovement: (input: { numero: number; fecha: string | null }) => Promise<unknown>;
   setBudget: (input: { categoria: string; topeMensual: number | null }) => Promise<unknown>;
   markRecurringPaid: (input: { descripcion: string }) => Promise<unknown>;
+  declareRecurring: (input: { descripcion: string; categoria: string; montoMensual: number | null; dia: number }) => Promise<unknown>;
 }
 
 /** Campos de préstamo compartidos por crear_cuenta y editar_cuenta. */
@@ -381,9 +383,21 @@ export async function runAgent(
         execute: async (input) => deps.markRecurringPaid(input),
       }),
 
+      declarar_recurrente: tool({
+        description:
+          'Declara (o quita) un GASTO FIJO mensual cuando el usuario lo pida ("la renta es Q1,600 cada 27", "pago internet Q400 a fin de mes", "ya no pago gym"): cuenta como compromiso en /libre, la proyección y el guardián desde ya, sin esperar meses de historial. montoMensual null = quitar. Usa la MISMA categoría y una descripción corta igual a la que usa al registrar ese pago ("renta" en hogar), para que el pago registrado lo marque como pagado. Las cuotas de préstamos NO van aquí: salen solas de la cuenta del préstamo.',
+        inputSchema: z.object({
+          descripcion: z.string().min(2).max(40),
+          categoria: z.string().min(2),
+          montoMensual: z.number().positive().nullable(),
+          dia: z.number().int().min(1).max(31).describe('Día del mes en que se paga'),
+        }),
+        execute: async (input) => deps.declareRecurring(input),
+      }),
+
       fijar_meta: tool({
         description:
-          'Fija (o quita) la meta de gasto mensual de una categoría cuando el usuario lo pida ("ponme meta de Q1,500 en comida", "quita la meta de transporte"). topeMensual null = quitar la meta. Las metas vigentes y su avance vienen en consultar_datos (metasDeGasto).',
+          'Fija (o quita) la meta de gasto mensual de una categoría SOLO cuando el usuario pida explícitamente una meta o un tope ("ponme meta de Q1,500 en comida", "quita la meta de transporte"). NUNCA la infieras de un plan, un apartado, un pago o un dato que te cuente. No aplica a deuda, ahorro, inversión ni educación (son compromisos, no consumo). topeMensual null = quitar la meta. Las metas vigentes y su avance vienen en consultar_datos (metasDeGasto).',
         inputSchema: z.object({
           categoria: z.string().min(2),
           topeMensual: z.number().positive().nullable(),

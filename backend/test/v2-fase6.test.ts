@@ -68,8 +68,11 @@ describe('foto diaria SNAP#', () => {
   });
 
   it('gasto diario: promedio de los gastos v2 del mes', () => {
-    const t = (tipo: 'gasto' | 'ingreso', montoCentavos: number) => ({ v2: { tipo, montoCentavos } }) as Transaction;
-    expect(gastoDiarioCentavos({ monthTxns: [t('gasto', 30_000), t('ingreso', 900_000), t('gasto', 10_000)], daysElapsed: 4 })).toBe(10_000);
-    expect(gastoDiarioCentavos({ monthTxns: [], daysElapsed: 0 })).toBe(0);
+    const t = (tipo: 'gasto' | 'ingreso', montoCentavos: number) =>
+      ({ type: tipo, category: 'comida', description: 'x', amount: montoCentavos / 100, v2: { tipo, montoCentavos } }) as Transaction;
+    expect(
+      gastoDiarioCentavos({ monthTxns: [t('gasto', 30_000), t('ingreso', 900_000), t('gasto', 10_000)], daysElapsed: 4, recurrentes: [] }),
+    ).toBe(10_000);
+    expect(gastoDiarioCentavos({ monthTxns: [], daysElapsed: 0, recurrentes: [] })).toBe(0);
   });
 });
