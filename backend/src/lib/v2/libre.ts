@@ -3,11 +3,12 @@
  *
  * Libre hasta el próximo ingreso = disponible hoy (sin crédito)
  *   − pagos de tarjeta pendientes con fecha de pago ≤ próximo ingreso
- *   − recurrentes pendientes hasta esa fecha
- *   − gasto variable diario × días hasta esa fecha.
+ *   − recurrentes y cuotas de préstamo pendientes hasta esa fecha.
  * Libre después del ingreso = lo anterior + monto del ingreso − obligaciones
  * hasta el ingreso siguiente (la tarjeta del próximo corte se estima con lo
  * consumido en el periodo actual).
+ * Sin "día a día" estimado (decisión de Luis, 28-nov): libre es el dinero que
+ * no tiene destino comprometido, no una predicción de consumo.
  * El crédito disponible NO es libre: es deuda potencial.
  */
 import { escapeHtml } from '../format';
@@ -60,7 +61,6 @@ export interface LibreInput {
   tarjetas: ReadonlyArray<TarjetaConCiclo>;
   proximos: ReadonlyArray<{ ingreso: IngresoEsperado; fecha: string }>;
   recurrentes: ReadonlyArray<RecurrenteLibre>;
-  gastoDiarioCentavos: number;
 }
 
 interface Partida {
@@ -79,7 +79,6 @@ export interface Libre {
   dias: number;
   tarjetas: Partida[];
   recurrentes: Partida[];
-  gastoVariable: number;
   libreHastaIngreso: number | null;
   despues: { hasta: string; libre: number } | null;
 }
@@ -118,7 +117,7 @@ export function calcularLibre(input: LibreInput): Libre {
 
   const [p1, p2] = input.proximos;
   if (!p1) {
-    return { disponible, deuda, prestamos, ingreso: null, dias: 0, tarjetas: [], recurrentes: [], gastoVariable: 0, libreHastaIngreso: null, despues: null };
+    return { disponible, deuda, prestamos, ingreso: null, dias: 0, tarjetas: [], recurrentes: [], libreHastaIngreso: null, despues: null };
   }
 
   const hasta = p1.fecha;
@@ -129,8 +128,7 @@ export function calcularLibre(input: LibreInput): Libre {
     .map(({ cuenta, ciclo }) => ({ concepto: cuenta.nombre, fecha: ciclo.fechaPago, montoCentavos: ciclo.pendiente }));
   const recurrentes = recurrentesEntre(input, desde, hasta);
   const dias = diasEntre(input.hoy, hasta);
-  const gastoVariable = input.gastoDiarioCentavos * dias;
-  const libreHastaIngreso = disponible - suma(tarjetas) - suma(recurrentes) - gastoVariable;
+  const libreHastaIngreso = disponible - suma(tarjetas) - suma(recurrentes);
 
   let despues: Libre['despues'] = null;
   if (p2) {
@@ -139,7 +137,7 @@ export function calcularLibre(input: LibreInput): Libre {
       .map(({ cuenta, ciclo }) => ({ fecha: fechaPago(cuenta.credito!, ciclo.proximoCorte), monto: ciclo.consumoPeriodo }))
       .filter((t) => t.fecha > hasta && t.fecha <= p2.fecha)
       .reduce((a, t) => a + t.monto, 0);
-    const obligaciones = proxTarjetas + suma(recurrentesEntre(input, hasta, p2.fecha)) + input.gastoDiarioCentavos * diasEntre(hasta, p2.fecha);
+    const obligaciones = proxTarjetas + suma(recurrentesEntre(input, hasta, p2.fecha));
     despues = { hasta: p2.fecha, libre: libreHastaIngreso + p1.ingreso.montoCentavos - obligaciones };
   }
 
@@ -151,13 +149,12 @@ export function calcularLibre(input: LibreInput): Libre {
     dias,
     tarjetas,
     recurrentes,
-    gastoVariable,
     libreHastaIngreso,
     despues,
   };
 }
 
-export function renderLibre(l: Libre, gastoDiarioCentavos: number): string {
+export function renderLibre(l: Libre): string {
   if (!l.ingreso || l.libreHastaIngreso === null) {
     return [
       `💵 Disponible hoy: <b>${formatCents(l.disponible)}</b>`,
@@ -176,7 +173,6 @@ export function renderLibre(l: Libre, gastoDiarioCentavos: number): string {
     `Disponible hoy: ${formatCents(l.disponible)}`,
     ...(l.tarjetas.length > 0 ? [`− Pagos de tarjeta: ${formatCents(suma(l.tarjetas))} (${detalle(l.tarjetas)})`] : []),
     ...(l.recurrentes.length > 0 ? [`− Recurrentes: ${formatCents(suma(l.recurrentes))} (${detalle(l.recurrentes)})`] : []),
-    ...(l.gastoVariable > 0 ? [`− Día a día: ${formatCents(l.gastoVariable)} (${formatCents(gastoDiarioCentavos)} × ${l.dias} días)`] : []),
     ...(l.despues
       ? ['', `Después de ${escapeHtml(l.ingreso.descripcion)} (${formatCents(l.ingreso.montoCentavos)}): ~<b>${formatCents(l.despues.libre)}</b> libre hasta el ${fecha(l.despues.hasta)}`]
       : []),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { budgetCrossings } from '../src/lib/budgets';
 import type { Libre } from '../src/lib/v2/libre';
-import { fotoDiaria, gastoDiarioCentavos, snapSk } from '../src/lib/v2/snapshot';
+import { fotoDiaria, snapSk } from '../src/lib/v2/snapshot';
 import type { BudgetRecord, Transaction } from '../src/lib/types';
 
 const meta: BudgetRecord = { category: 'comida', monthlyLimit: 1000, source: 'user', createdAt: '', updatedAt: '' };
@@ -43,7 +43,6 @@ describe('foto diaria SNAP#', () => {
     dias: 8,
     tarjetas: [],
     recurrentes: [{ concepto: 'Netflix', fecha: '2026-11-25', montoCentavos: 8_000 }],
-    gastoVariable: 80_000,
     libreHastaIngreso: 432_000,
     despues: { hasta: '2026-12-15', libre: 1_002_000 },
   };
@@ -65,14 +64,5 @@ describe('foto diaria SNAP#', () => {
   it('sin ingresos declarados el libre queda en null', () => {
     const foto = fotoDiaria('2026-11-22', { ...libre, ingreso: null, libreHastaIngreso: null, despues: null });
     expect(foto).toMatchObject({ libreCentavos: null, libreDespuesCentavos: null, proximoIngreso: null });
-  });
-
-  it('gasto diario: promedio de los gastos v2 del mes', () => {
-    const t = (tipo: 'gasto' | 'ingreso', montoCentavos: number) =>
-      ({ type: tipo, category: 'comida', description: 'x', amount: montoCentavos / 100, v2: { tipo, montoCentavos } }) as Transaction;
-    expect(
-      gastoDiarioCentavos({ monthTxns: [t('gasto', 30_000), t('ingreso', 900_000), t('gasto', 10_000)], daysElapsed: 4, recurrentes: [] }),
-    ).toBe(10_000);
-    expect(gastoDiarioCentavos({ monthTxns: [], daysElapsed: 0, recurrentes: [] })).toBe(0);
   });
 });
