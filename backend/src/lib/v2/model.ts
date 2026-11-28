@@ -58,6 +58,12 @@ export const cuentaSchema = z.object({
   alias: z.array(z.string().min(1).max(40)),
   semillaCentavos: z.number().int(),
   asOf: isoDate,
+  /**
+   * Instante (ISO UTC) en que se fijó la semilla. Con él, un movimiento del
+   * mismo día que asOf cuenta si se registró DESPUÉS del ajuste. Las cuentas
+   * ajustadas antes de este campo no lo tienen: ignoran todo el día de asOf.
+   */
+  asOfAt: z.string().datetime({ offset: true }).optional(),
   estimada: z.boolean(),
   activa: z.boolean(),
   credito: creditoSchema.optional(),
@@ -96,6 +102,8 @@ export const movimientoSchema = z.object({
   categoria: z.string().min(1),
   descripcion: z.string(),
   cuentaFuente: z.enum(ACCOUNT_SOURCES),
+  /** Instante (ISO UTC) en que se registró; decide los movimientos del mismo día que un ajuste. */
+  registradoEn: z.string().datetime({ offset: true }).optional(),
 });
 export type Movimiento = z.infer<typeof movimientoSchema>;
 

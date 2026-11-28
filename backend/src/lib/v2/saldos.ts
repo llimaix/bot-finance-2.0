@@ -11,7 +11,7 @@ import type { AccountBalance } from '../accounts';
 import { queryRange } from '../dynamo';
 import { escapeHtml } from '../format';
 import type { AccountId, Transaction } from '../types';
-import { saldoCentavos, totales } from './balance';
+import { posteriorASemilla, saldoCentavos, totales } from './balance';
 import type { ConfigSnapshot } from './config';
 import { porFacturarTarjeta } from './cuotas';
 import { toMovimientos } from './legacy';
@@ -38,7 +38,7 @@ export function computeSaldosV2(snap: ConfigSnapshot, txns: ReadonlyArray<Transa
     cuenta,
     saldoCentavos: saldoCentavos(cuenta, movs),
     movimientos: movs.filter(
-      (m) => m.fecha > cuenta.asOf && (m.origen === cuenta.id || m.destino === cuenta.id),
+      (m) => posteriorASemilla(cuenta, m) && (m.origen === cuenta.id || m.destino === cuenta.id),
     ).length,
   }));
 }

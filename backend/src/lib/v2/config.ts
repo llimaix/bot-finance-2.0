@@ -154,10 +154,15 @@ function datosPrestamo(
   };
 }
 
+/**
+ * `now` (ISO) es el instante del alta o del ajuste: se guarda como asOfAt para
+ * que lo registrado después ese mismo día cuente en el saldo (balance.ts).
+ */
 export function planCrearCuenta(
   input: CrearCuentaInput,
   snap: ConfigSnapshot,
   today: string,
+  now?: string,
 ): Plan<{ cuenta: Cuenta; entidadNueva: EntidadBancaria | null }> {
   const errors: string[] = [];
   const malAlias = errorAlias(input.alias);
@@ -217,6 +222,7 @@ export function planCrearCuenta(
     alias: unique(input.alias),
     semillaCentavos: input.saldoActual === null ? 0 : semilla(input.tipo, input.saldoActual),
     asOf: today,
+    ...(now ? { asOfAt: now } : {}),
     estimada: input.saldoActual === null,
     activa: true,
     ...(credito ? { credito } : {}),
@@ -248,6 +254,7 @@ export function planEditarCuenta(
   input: EditarCuentaInput,
   snap: ConfigSnapshot,
   today: string,
+  now?: string,
 ): Plan<{ antes: Cuenta; despues: Cuenta }> {
   const antes = findCuenta(input.cuenta, snap.cuentas);
   if (!antes) {
@@ -281,7 +288,8 @@ export function planEditarCuenta(
   const cambiaSigno = esDeuda(antes) !== esDeuda({ tipo });
   const nuevaSemilla =
     input.saldoActual !== null
-      ? { semillaCentavos: semilla(tipo, input.saldoActual), asOf: today, estimada: false }
+      ? // asOfAt se reemplaza siempre: uno viejo de otro ajuste haría contar dos veces lo de hoy.
+        { semillaCentavos: semilla(tipo, input.saldoActual), asOf: today, asOfAt: now, estimada: false }
       : cambiaSigno
         ? { semillaCentavos: esDeuda({ tipo }) ? -Math.abs(antes.semillaCentavos) : Math.abs(antes.semillaCentavos) }
         : {};

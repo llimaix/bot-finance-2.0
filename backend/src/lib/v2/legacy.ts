@@ -64,6 +64,7 @@ export function toMovimiento(txn: Transaction): Movimiento | null {
     categoria: txn.category,
     descripcion: txn.description,
     cuentaFuente: txn.v2.cuentaFuente,
+    ...(txn.createdAt ? { registradoEn: txn.createdAt } : {}),
   };
 }
 
