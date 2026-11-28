@@ -136,6 +136,41 @@ describe('editar cuenta', () => {
     expect(plan.ok && plan.value.despues).toMatchObject({ semillaCentavos: -200_000, asOf: '2026-12-01', estimada: false });
   });
 
+  describe('hora del ajuste (asOfAt)', () => {
+    const NOW = '2026-11-22T15:00:00.000Z';
+    const despues = (input: EditarCuentaInput, snap: ConfigSnapshot, now?: string) => {
+      const plan = planEditarCuenta(input, snap, TODAY, now);
+      if (!plan.ok) throw new Error(plan.errors.join());
+      return plan.value.despues;
+    };
+
+    it('al crear la cuenta guarda el instante del alta', () => {
+      const plan = planCrearCuenta(crear({}), vacio, TODAY, NOW);
+      expect(plan.ok && plan.value.cuenta.asOfAt).toBe(NOW);
+    });
+
+    it('al ajustar el saldo guarda el instante del ajuste', () => {
+      expect(despues(editar({ saldoActual: 2000 }), conVisa(), NOW).asOfAt).toBe(NOW);
+    });
+
+    it('un segundo ajuste reemplaza la hora del primero', () => {
+      const primero = despues(editar({ saldoActual: 2000 }), conVisa(), NOW);
+      const snap = { ...conVisa(), cuentas: [primero] };
+      expect(despues(editar({ saldoActual: 1800 }), snap, '2026-11-22T20:00:00.000Z').asOfAt).toBe('2026-11-22T20:00:00.000Z');
+    });
+
+    it('un ajuste sin hora borra la hora vieja (si no, contaría dos veces lo registrado entre ambos)', () => {
+      const primero = despues(editar({ saldoActual: 2000 }), conVisa(), NOW);
+      expect(despues(editar({ saldoActual: 1800 }), { ...conVisa(), cuentas: [primero] }).asOfAt).toBeUndefined();
+    });
+
+    it('editar sin tocar el saldo conserva la semilla y su hora', () => {
+      const ajustada = despues(editar({ saldoActual: 2000 }), conVisa(), NOW);
+      const renombrada = despues(editar({ nuevoNombre: 'Visa' }), { ...conVisa(), cuentas: [ajustada] }, '2026-11-22T21:00:00.000Z');
+      expect(renombrada).toMatchObject({ asOf: TODAY, asOfAt: NOW, semillaCentavos: ajustada.semillaCentavos });
+    });
+  });
+
   it('cambia el corte y conserva el resto de los datos de crédito', () => {
     const plan = planEditarCuenta(editar({ diaCorte: 20 }), conVisa(), TODAY);
     expect(plan.ok && plan.value.despues.credito).toMatchObject({ diaCorte: 20, diaPago: 5, limiteCentavos: 1_000_000 });

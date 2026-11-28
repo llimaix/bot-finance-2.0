@@ -1,8 +1,8 @@
 /**
  * Saldo por partida doble (diseño, sección 2):
  *   saldo = semilla + Σ montos con destino = cuenta − Σ montos con origen = cuenta
- * contando solo los movimientos POSTERIORES a `asOf` (la semilla es el saldo al
- * cierre de ese día). Sin casos especiales por tipo: el pago de tarjeta baja el
+ * contando solo los movimientos POSTERIORES a la semilla (`posteriorASemilla`:
+ * fecha posterior a `asOf`, o del mismo día registrados después del ajuste). Sin casos especiales por tipo: el pago de tarjeta baja el
  * banco y baja la deuda por construcción.
  *
  * En crédito el saldo es la deuda en negativo: una compra (origen = tarjeta) lo
@@ -12,10 +12,22 @@ import { esLiquida, esPrestamo, esTarjeta } from './model';
 import type { Cuenta, Movimiento } from './model';
 import type { SaldoV2 } from './saldos';
 
+/**
+ * ¿El movimiento quedó fuera de la semilla? Sí si su fecha es posterior a asOf.
+ * Si es del mismo día, solo cuando se registró después del ajuste (asOfAt):
+ * lo registrado antes se asume ya incluido en el saldo que dio el usuario.
+ * Sin asOfAt (cuentas ajustadas antes de este campo) se ignora todo el día.
+ */
+export function posteriorASemilla(cuenta: Pick<Cuenta, 'asOf' | 'asOfAt'>, m: Pick<Movimiento, 'fecha' | 'registradoEn'>): boolean {
+  if (m.fecha !== cuenta.asOf) return m.fecha > cuenta.asOf;
+  if (cuenta.asOfAt === undefined || m.registradoEn === undefined) return false;
+  return Date.parse(m.registradoEn) > Date.parse(cuenta.asOfAt);
+}
+
 export function saldoCentavos(cuenta: Cuenta, movimientos: ReadonlyArray<Movimiento>): number {
   let saldo = cuenta.semillaCentavos;
   for (const m of movimientos) {
-    if (m.fecha <= cuenta.asOf) continue;
+    if (!posteriorASemilla(cuenta, m)) continue;
     if (m.destino === cuenta.id) saldo += m.montoCentavos;
     if (m.origen === cuenta.id) saldo -= m.montoCentavos;
   }

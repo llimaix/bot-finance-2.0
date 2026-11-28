@@ -96,6 +96,43 @@ describe('saldo por partida doble', () => {
   it('ignora los movimientos anteriores o iguales a asOf (ya están en la semilla)', () => {
     expect(saldoCentavos(BI, [mov({ origen: 'bi-debito', fecha: '2026-11-01' })])).toBe(500_000);
   });
+
+  describe('ajuste con hora (asOfAt): movimientos del mismo día', () => {
+    const AJUSTADA = { ...BI, asOfAt: '2026-11-01T15:00:00.000Z' };
+    const delDia = (registradoEn?: string) =>
+      mov({ origen: 'bi-debito', fecha: '2026-11-01', montoCentavos: 12_500, ...(registradoEn ? { registradoEn } : {}) });
+
+    it('gasto registrado DESPUÉS del ajuste el mismo día: baja el saldo (incidente 28-nov)', () => {
+      expect(saldoCentavos(AJUSTADA, [delDia('2026-11-01T15:08:00.000Z')])).toBe(487_500);
+    });
+
+    it('gasto registrado ANTES del ajuste el mismo día: ya está en la semilla, no se cuenta dos veces', () => {
+      expect(saldoCentavos(AJUSTADA, [delDia('2026-11-01T14:59:00.000Z')])).toBe(500_000);
+    });
+
+    it('movimiento sin hora de registro: se ignora el día completo, como antes', () => {
+      expect(saldoCentavos(AJUSTADA, [delDia()])).toBe(500_000);
+    });
+
+    it('cuenta sin asOfAt (ajustada antes del cambio): se ignora el día completo, como antes', () => {
+      expect(saldoCentavos(BI, [delDia('2026-11-01T23:00:00.000Z')])).toBe(500_000);
+    });
+
+    it('fecha anterior a asOf registrada después del ajuste: sigue en la semilla', () => {
+      const atrasado = mov({ origen: 'bi-debito', fecha: '2026-10-31', registradoEn: '2026-11-01T16:00:00.000Z' });
+      expect(saldoCentavos(AJUSTADA, [atrasado])).toBe(500_000);
+    });
+
+    it('días posteriores cuentan siempre, sin importar la hora', () => {
+      expect(saldoCentavos(AJUSTADA, [mov({ origen: 'bi-debito', fecha: '2026-11-02', montoCentavos: 12_500 })])).toBe(
+        487_500,
+      );
+    });
+
+    it('acepta createdAt con otro desfase horario (compara instantes, no texto)', () => {
+      expect(saldoCentavos(AJUSTADA, [delDia('2026-11-01T09:30:00.000-06:00')])).toBe(487_500);
+    });
+  });
 });
 
 describe('invariantes de un movimiento', () => {

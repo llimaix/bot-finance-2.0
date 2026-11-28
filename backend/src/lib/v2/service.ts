@@ -30,7 +30,7 @@ const done = (html: string, undoId: string): ServiceResult => ({ ok: true, html,
 
 export async function crearCuenta(input: CrearCuentaInput, today: string): Promise<ServiceResult> {
   const snap = await loadSnapshot();
-  const plan = planCrearCuenta(input, snap, today);
+  const plan = planCrearCuenta(input, snap, today, new Date().toISOString());
   if (!plan.ok) return plan;
 
   const { cuenta, entidadNueva } = plan.value;
@@ -51,7 +51,7 @@ export async function crearCuenta(input: CrearCuentaInput, today: string): Promi
 
 export async function editarCuenta(input: EditarCuentaInput, today: string): Promise<ServiceResult> {
   const snap = await loadSnapshot();
-  const plan = planEditarCuenta(input, snap, today);
+  const plan = planEditarCuenta(input, snap, today, new Date().toISOString());
   if (!plan.ok) return plan;
 
   const { antes, despues } = plan.value;
