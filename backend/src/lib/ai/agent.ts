@@ -63,6 +63,39 @@ const WRITE_TOOLS = new Set([
   'configurar_ingreso',
 ]);
 
+/**
+ * "Llamada filtrada": MiniMax-M3 a veces ESCRIBE la llamada a una herramienta
+ * en su formato nativo dentro del texto en vez de devolverla como tool_call
+ * (incidente 28-nov: `]<]minimax[>[<invoke name="editar_cuenta">…`). El SDK no
+ * la ve, nada se ejecuta y el marcado llegaba crudo a Telegram. Se reintenta
+ * una vez; si persiste, el usuario recibe la verdad, nunca el marcado.
+ */
+export const LEAKED_TOOL_CALL_RE = /\]?<\]minimax\[>|<invoke\s+name=|<\/?(?:[\w-]+:)?tool_call>|<\/?function_calls>/i;
+
+export const LEAKED_TOOL_CALL_REPLY =
+  // Sin "guardé"/"registré": WRITE_CLAIM_RE lo leería como afirmación y processing.ts
+  // le pegaría un segundo aviso redundante.
+  '⚠️ No pude ejecutar la acción por una falla del modelo: no se guardó ni se cambió nada. Vuelve a enviarme el mensaje.';
+
+const LEAKED_TOOL_CALL_NUDGE =
+  'Tu respuesta anterior escribió la llamada a la herramienta como TEXTO, así que no se ejecutó nada. Llama la herramienta de verdad (tool call), no la escribas en el mensaje, y después confirma en una frase.';
+
+/** ¿El texto visible (sin <think>) trae una llamada a herramienta escrita como texto? */
+export function hasLeakedToolCall(rawText: string): boolean {
+  return LEAKED_TOOL_CALL_RE.test(stripThinking(rawText));
+}
+
+/** Corta el texto desde la primera marca de llamada filtrada (conserva lo escrito antes). */
+export function stripLeakedToolCall(text: string): string {
+  const at = text.search(LEAKED_TOOL_CALL_RE);
+  return at < 0 ? text : text.slice(0, at).trim();
+}
+
+/** Respuesta final: si el último intento filtró la llamada y nada se escribió en el turno, la verdad. */
+export function replyAfterLeak(text: string, leaked: boolean, usedWriteTool: boolean): string {
+  return leaked && !usedWriteTool ? LEAKED_TOOL_CALL_REPLY : text;
+}
+
 export const NO_WRITE_DISCLAIMER =
   '\n\n⚠️ Nota del sistema: en este turno no guardé ni cambié ningún dato. Si esperabas un registro, vuelve a pedírmelo.';
 
@@ -519,7 +552,9 @@ export async function runAgent(
   }
   const fallback = () =>
     registered.length > 0 ? '✅ Registrado.' : '🤔 No supe qué hacer con eso, ¿me lo repites?';
-  let text = stripThinking(result.text) || fallback();
+  const visible = (raw: string) => stripLeakedToolCall(stripThinking(raw));
+  let leaked = hasLeakedToolCall(result.text);
+  let text = visible(result.text) || fallback();
   // totalUsage: suma de TODOS los pasos del loop (usage es solo el último).
   logUsage('runAgent', config.llmModelAgent, result.totalUsage ?? result.usage, {
     steps: result.steps?.length,
@@ -543,7 +578,8 @@ export async function runAgent(
       retry: true,
     });
     attempts.push(result);
-    text = stripThinking(result.text) || text;
+    leaked = hasLeakedToolCall(result.text);
+    text = visible(result.text) || text;
   };
 
   // Promesa vacía ("espera un momento...") o loop terminado sin texto útil:
@@ -551,16 +587,19 @@ export async function runAgent(
   // la red de seguridad DETERMINISTA en processing.ts, no un reintento a M3 —
   // reintentar producía disculpas confusas en consultas de lectura.)
   const emptyReply = stripThinking(result.text) === '' && registered.length === 0;
-  const needsRetry = (!toolUsage([result]).usedAnyTool && ANNOUNCE_RE.test(text)) || emptyReply;
+  const leakedNoWrite = leaked && !toolUsage([result]).usedWriteTool;
+  const needsRetry = (!toolUsage([result]).usedAnyTool && ANNOUNCE_RE.test(text)) || emptyReply || leakedNoWrite;
   if (needsRetry && !fits(RETRY_TIMEOUT_MS)) {
     // M5: el reintento no cabe antes del límite de la invocación. Mejor
     // responder con el fallback que dejar que Lambda corte sin avisar.
-    logger.warn('reintento del agente omitido por falta de tiempo', { restanteMs: remainingMs(), emptyReply });
+    logger.warn('reintento del agente omitido por falta de tiempo', { restanteMs: remainingMs(), emptyReply, leaked });
   } else if (needsRetry) {
-    logger.warn('agente sin respuesta útil: reintento con empujón', { userText, reply: text, emptyReply });
+    logger.warn('agente sin respuesta útil: reintento con empujón', { userText, reply: text, emptyReply, leaked });
     try {
       await retryWith(
-        'Responde AHORA directamente lo que te pregunté, usando las herramientas que hagan falta. Si es una decisión, empieza con tu recomendación y sus razones. No me pidas esperar, no respondas vacío y no me des un volcado de datos.',
+        leakedNoWrite
+          ? LEAKED_TOOL_CALL_NUDGE
+          : 'Responde AHORA directamente lo que te pregunté, usando las herramientas que hagan falta. Si es una decisión, empieza con tu recomendación y sus razones. No me pidas esperar, no respondas vacío y no me des un volcado de datos.',
       );
     } catch (err) {
       // Si el reintento falla pero el primer intento YA registró, no perderlo:
@@ -572,6 +611,10 @@ export async function runAgent(
       });
     }
   }
+
+  // Si el último intento volvió a filtrar la llamada y nada se escribió, la verdad.
+  if (leaked) logger.warn('llamada a herramienta filtrada como texto', { userText, persiste: !toolUsage(attempts).usedWriteTool });
+  text = replyAfterLeak(text, leaked, toolUsage(attempts).usedWriteTool);
 
   logger.info('agente completado', {
     userText,
