@@ -9,7 +9,8 @@ import { resolveCategory } from './categories';
 import { computeAggregates } from './aggregates';
 import { CARD_PAYMENT_DUP_DAYS, enforceStatedMethod, registrationWarnings } from './guards';
 import { loadAdvisorData, loadBalancesReadonly, renderProjection } from './insights';
-import { detectRecurring, findNewCandidates, normalizeDesc } from './recurring';
+import { detectRecurring, findNewCandidates, normalizeDesc, recurringSlug } from './recurring';
+import { esCategoriaCompromiso } from './gasto-diario';
 import { summarizeSearch } from './search';
 import { renderCosto, summarizeUsage } from './usage';
 import type { RecurringPayment } from './recurring';
@@ -577,8 +578,37 @@ async function agentFlow(chatId: number, today: string, userText: string, transc
       await putRecurring({ ...match, paidThroughMonth: month, updatedAt: new Date().toISOString() });
       return { ok: true, marcadoPagado: { descripcion: match.descripcion, mes: month } };
     },
+    declareRecurring: async ({ descripcion, categoria, montoMensual, dia }) => {
+      const category = categoria.trim().toLowerCase();
+      const slug = recurringSlug(category, descripcion);
+      const existing = (await listRecurring()).find((r) => r.slug === slug);
+      const now = new Date().toISOString();
+      if (montoMensual === null) {
+        if (!existing) return { ok: false, error: `No hay un recurrente "${descripcion}" en ${category}` };
+        // rejected (no se borra): así el detector automático tampoco lo vuelve a proponer.
+        await putRecurring({ ...existing, status: 'rejected', source: 'user', updatedAt: now });
+        return { ok: true, recurrenteQuitado: descripcion };
+      }
+      await putRecurring({
+        slug,
+        descripcion: descripcion.trim(),
+        categoria: category,
+        tipo: 'gasto',
+        montoTipico: montoMensual,
+        diaTipico: dia,
+        status: 'confirmed',
+        source: 'user',
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        ...(existing?.paidThroughMonth ? { paidThroughMonth: existing.paidThroughMonth } : {}),
+      });
+      return { ok: true, recurrente: { descripcion, categoria: category, montoMensual, dia } };
+    },
     setBudget: async ({ categoria, topeMensual }) => {
       const category = categoria.trim().toLowerCase();
+      if (topeMensual !== null && esCategoriaCompromiso(category)) {
+        return { ok: false, error: `No se fijan metas en "${category}": es un compromiso, no consumo. Díselo al usuario.` };
+      }
       if (topeMensual === null) {
         const existing = (await listBudgets()).find((b) => b.category === category);
         if (!existing) return { ok: false, error: `No hay meta en "${category}"` };
@@ -1260,6 +1290,13 @@ async function handleCommand(chatId: number, today: string, command: Command): P
       const action = command.action;
 
       if (action.op === 'fijar') {
+        if (esCategoriaCompromiso(action.category)) {
+          await sendMessage(
+            chatId,
+            `No pongo metas en ${escapeHtml(action.category)}: es un compromiso, no consumo. Las metas son para gasto que puedes controlar (comida, ropa, entretenimiento…).`,
+          );
+          return;
+        }
         const now = new Date().toISOString();
         await putBudget({
           category: action.category,

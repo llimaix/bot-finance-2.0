@@ -1,4 +1,4 @@
-import { txnRecurringKey } from './recurring';
+import { clavesRecurrentes, esGastoDelDiaADia } from './gasto-diario';
 import type { AdvisorRecurring } from './recurring';
 import type { Transaction } from './types';
 
@@ -48,16 +48,10 @@ export function computeProjection(input: ProjectionInput): Projection {
       .reduce((acc, r) => acc + r.montoTipico, 0),
   );
 
-  // Gasto variable: lo gastado este mes que NO pertenece a un concepto recurrente.
-  const recurringKeys = new Set(
-    input.recurrentes
-      .filter((r) => r.tipo === 'gasto')
-      .map((r) => txnRecurringKey({ type: 'gasto', category: r.categoria, description: r.descripcion })),
-  );
+  // Gasto variable: solo el del día a día (sin recurrentes, compromisos ni pagos únicos; gasto-diario.ts).
+  const recurringKeys = clavesRecurrentes(input.recurrentes);
   const variableSpent = round2(
-    input.monthTxns
-      .filter((t) => t.type === 'gasto' && !recurringKeys.has(txnRecurringKey(t)))
-      .reduce((acc, t) => acc + t.amount, 0),
+    input.monthTxns.filter((t) => esGastoDelDiaADia(t, recurringKeys)).reduce((acc, t) => acc + t.amount, 0),
   );
   const gastoVariableDiario = input.daysElapsed > 0 ? round2(variableSpent / input.daysElapsed) : 0;
   const gastoVariableProyectado = round2(gastoVariableDiario * diasRestantes);

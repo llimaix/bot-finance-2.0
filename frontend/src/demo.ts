@@ -20,7 +20,7 @@ export function demoDashboard(): Dashboard {
       disponible: 812_550,
       deuda: 315_020,
       prestamos: 1_850_000,
-      neto: -1_352_470,
+      neto: 497_530,
       libre: 286_400,
       libreDespues: 742_900,
       proximoIngreso: { descripcion: 'Salario', fecha: d(Math.min(dia + 6, 28)), monto: 900_000, dias: 6 },

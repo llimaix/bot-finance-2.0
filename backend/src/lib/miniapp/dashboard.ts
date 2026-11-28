@@ -119,7 +119,9 @@ export function buildDashboard(input: DashboardInput): Dashboard {
       disponible: l.disponible,
       deuda: l.deuda,
       prestamos: l.prestamos,
-      neto: l.disponible - l.deuda - l.prestamos,
+      // Neto LÍQUIDO: el préstamo es deuda de largo plazo y ya tiene su tarjeta;
+      // restarlo dejaba un "neto" negativo por años que no sirve para decidir.
+      neto: l.disponible - l.deuda,
       libre: l.libreHastaIngreso,
       libreDespues: l.despues?.libre ?? null,
       proximoIngreso: l.ingreso

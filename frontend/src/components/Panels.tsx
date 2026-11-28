@@ -81,7 +81,7 @@ export function Hero({ d }: { d: Dashboard }) {
         <Stat icon={<Wallet size={16} />} label="Disponible" value={q(r.disponible)} />
         <Stat icon={<Card size={16} />} label="Tarjetas" value={q(r.deuda)} />
         {r.prestamos > 0 && <Stat icon={<Bank size={16} />} label="Préstamos" value={q(r.prestamos)} />}
-        <Stat icon={<TrendUp size={16} />} label="Neto" value={q(r.neto)} />
+        <Stat icon={<TrendUp size={16} />} label="Neto líquido" value={q(r.neto)} />
       </div>
     </section>
   );

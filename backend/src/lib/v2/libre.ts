@@ -24,6 +24,34 @@ export interface RecurrenteLibre {
   dia: number;
   /** false si ya se pagó este mes. */
   aunVieneEsteMes: boolean;
+  /** yyyy-mm-dd: no cuenta antes de esta fecha (primera cuota de un préstamo). */
+  desde?: string;
+}
+
+/**
+ * Cuotas de préstamos como compromisos del libre, sin declararlas: salen de la
+ * cuenta del préstamo (cuota y día de pago). La primera cuota se deduce de
+ * vence y plazo; un préstamo sin deuda, inactivo o ya pagado este mes no cuenta.
+ */
+export function cuotasPrestamos(saldos: ReadonlyArray<SaldoV2>, pagadosEsteMes: ReadonlySet<string>): RecurrenteLibre[] {
+  return saldos.flatMap(({ cuenta, saldoCentavos }) => {
+    const p = cuenta.prestamo;
+    if (cuenta.tipo !== 'prestamo' || !cuenta.activa || saldoCentavos >= 0 || !p?.cuotaCentavos || !p.diaPago) return [];
+    let desde: string | undefined;
+    if (p.vence && p.plazoCuotas) {
+      const [y, m, d] = p.vence.split('-').map(Number) as [number, number, number];
+      desde = new Date(Date.UTC(y, m - 1 - (p.plazoCuotas - 1), d)).toISOString().slice(0, 10);
+    }
+    return [
+      {
+        descripcion: `Cuota ${cuenta.nombre}`,
+        montoCentavos: p.cuotaCentavos,
+        dia: p.diaPago,
+        aunVieneEsteMes: !pagadosEsteMes.has(cuenta.id),
+        ...(desde ? { desde } : {}),
+      },
+    ];
+  });
 }
 
 export interface LibreInput {
@@ -73,6 +101,7 @@ function fechasRecurrente(r: RecurrenteLibre, desde: string, hasta: string, hoy:
     const f = new Date(Date.UTC(y, m, Math.min(r.dia, ultimo))).toISOString().slice(0, 10);
     // Este mes y ya pagado → no cuenta.
     if (f.slice(0, 7) === hoy.slice(0, 7) && !r.aunVieneEsteMes) continue;
+    if (r.desde && f < r.desde) continue;
     if (f > desde && f <= hasta) out.push(f);
   }
   return out;

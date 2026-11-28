@@ -16,6 +16,7 @@ export interface Dashboard {
     deuda: number;
     /** Deuda de préstamos (largo plazo). */
     prestamos: number;
+    /** Neto líquido: disponible − tarjetas (sin préstamos). */
     neto: number;
     /** null si no hay ingresos declarados. */
     libre: number | null;
